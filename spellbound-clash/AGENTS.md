@@ -40,6 +40,7 @@ Guide for any AI agent working in this repo. Read this first, then the docs unde
 | `src/game/assets/tileAssets.ts` | Decoration image slots (arrays are empty; fallback procedural) |
 | `worker/index.ts` | `/api/*` routes (register, login, progress, score, leaderboard) |
 | `worker/accounts.ts` | Player register/login, session lookup, login rate limit |
+| `worker/env.d.ts` | Worker bindings (`DB`, `PIN_PEPPER`) |
 | `worker/leaderboard.ts` | Score submission + ranking |
 | `worker/http.ts` | JSON/error helpers, PIN hashing, bearer parsing |
 | `migrations/0001_init.sql` | D1 schema (players, sessions, saves, leaderboard) |

@@ -22,8 +22,10 @@ import {
   readStoredToken,
   storeToken,
   readStoredUsername,
+  storeLocalCredential,
+  readLocalCredential,
+  clearLocalCredential,
 } from "../lib/cloud";
-import { isCloudEnabled } from "../lib/supabase";
 
 const SAVE_KEY = "spellbound_save";
 const LEADERBOARD_KEY = "spellbound_leaderboard";
@@ -285,6 +287,26 @@ function updateLeaderboard(entry: LeaderboardEntry) {
   writeLeaderboard(list);
 }
 
+function profileState(data: SaveData, pin: string): Partial<GameStore> {
+  return {
+    playerName: data.name,
+    pin,
+    difficulty: data.difficulty,
+    petsOwned: data.petsOwned ?? [],
+    equippedPet: data.equippedPet ?? null,
+    isGachaOpen: false,
+    isInventoryOpen: false,
+    itemsOwned: data.itemsOwned ?? [],
+    equippedHat: data.equippedHat ?? null,
+    equippedSword: data.equippedSword ?? null,
+    equippedShoes: data.equippedShoes ?? null,
+    isShopOpen: false,
+    hatUpgradeLevel: data.hatUpgradeLevel ?? 0,
+    swordUpgradeLevel: data.swordUpgradeLevel ?? 0,
+    adminMode: data.adminMode ?? false,
+  };
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   // Initial State
   bgmVolume: readSettings().bgmVolume,
@@ -369,7 +391,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { difficulty } = get();
     const config = DIFFICULTY_CONFIGS[difficulty];
     const saved = readSave();
-    const continuing = !!saved && saved.name === get().playerName && saved.pin === get().pin;
+    const continuing = !!saved && saved.name.toLowerCase() === get().playerName.toLowerCase();
     const adminMode = continuing ? (saved!.adminMode ?? false) : get().adminMode;
     set({
       gameState: "EXPLORE",
@@ -577,28 +599,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const finalName = name.trim() || "Player";
     const finalPin = pin.trim() || "0000";
 
-    if (isCloudEnabled()) {
-      try {
-        const res = await registerCloud(finalName, finalPin);
-        const tokenRes = await loginCloud(res.username, finalPin);
-        storeToken({ token: tokenRes.token, playerId: tokenRes.player_id, username: tokenRes.username });
-        set({ playerName: res.username, pin: finalPin, sessionToken: tokenRes.token });
-        return { ok: true };
-      } catch (err) {
-        const msg = (err as Error).message;
-        if (msg === "username_taken") {
-          return { ok: false, error: "ชื่อนี้มีผู้ใช้แล้ว กรุณาใช้ชื่ออื่น" };
-        }
-        if (msg === "cloud_disabled") {
-          // fall through to local-only
-        } else {
-          return { ok: false, error: "ไม่สามารถสร้างบัญชีได้ ลองอีกครั้ง" };
-        }
+    try {
+      const res = await registerCloud(finalName, finalPin);
+      const tokenRes = await loginCloud(res.username, finalPin);
+      storeToken({ token: tokenRes.token, playerId: tokenRes.player_id, username: tokenRes.username });
+      storeLocalCredential({ username: res.username, pin: finalPin });
+      set({ playerName: res.username, pin: finalPin, sessionToken: tokenRes.token });
+      return { ok: true };
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (msg === "username_taken") {
+        return { ok: false, error: "ชื่อนี้มีผู้ใช้แล้ว กรุณาใช้ชื่ออื่น" };
       }
+      return { ok: false, error: "ไม่สามารถสร้างบัญชีได้ ลองอีกครั้ง" };
     }
-
-    set({ playerName: finalName, pin: finalPin });
-    return { ok: true };
   },
 
   hasSave: () => readSave() !== null,
@@ -610,97 +624,50 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const trimmedPin = pin.trim();
     if (!trimmedName || !trimmedPin) return { ok: false, error: "กรุณากรอกชื่อและ PIN" };
 
-    if (isCloudEnabled()) {
-      try {
-        const login = await loginCloud(trimmedName, trimmedPin);
-        storeToken({ token: login.token, playerId: login.player_id, username: login.username });
-        set({
-          playerName: login.username,
-          pin: trimmedPin,
-          sessionToken: login.token,
-        });
+    try {
+      const login = await loginCloud(trimmedName, trimmedPin);
+      storeToken({ token: login.token, playerId: login.player_id, username: login.username });
+      storeLocalCredential({ username: login.username, pin: trimmedPin });
+      set({ playerName: login.username, pin: trimmedPin, sessionToken: login.token });
 
-        // Load cloud save (if any) into the store so startGame can continue it.
-        const cloudSave = await loadProgressCloud(login.token);
-        if (cloudSave) {
-          writeSave(cloudSave);
-          set({
-            playerName: cloudSave.name,
-            pin: cloudSave.pin,
-            difficulty: cloudSave.difficulty,
-            petsOwned: cloudSave.petsOwned ?? [],
-            equippedPet: cloudSave.equippedPet ?? null,
-            isGachaOpen: false,
-            isInventoryOpen: false,
-            itemsOwned: cloudSave.itemsOwned ?? [],
-            equippedHat: cloudSave.equippedHat ?? null,
-            equippedSword: cloudSave.equippedSword ?? null,
-            equippedShoes: cloudSave.equippedShoes ?? null,
-            isShopOpen: false,
-            hatUpgradeLevel: cloudSave.hatUpgradeLevel ?? 0,
-            swordUpgradeLevel: cloudSave.swordUpgradeLevel ?? 0,
-            adminMode: cloudSave.adminMode ?? false,
-          });
-        } else {
-          // No cloud save yet — push the existing local save up if it matches
-          // this account (migration of the pre-cloud save), then reload it.
-          const localSave = readSave();
-          if (localSave && localSave.name.toLowerCase() === trimmedName.toLowerCase() && localSave.pin === trimmedPin) {
-            await saveProgressCloud(login.token, localSave);
-            set({
-              playerName: localSave.name,
-              pin: localSave.pin,
-              difficulty: localSave.difficulty,
-              petsOwned: localSave.petsOwned ?? [],
-              equippedPet: localSave.equippedPet ?? null,
-              isGachaOpen: false,
-              isInventoryOpen: false,
-              itemsOwned: localSave.itemsOwned ?? [],
-              equippedHat: localSave.equippedHat ?? null,
-              equippedSword: localSave.equippedSword ?? null,
-              equippedShoes: localSave.equippedShoes ?? null,
-              isShopOpen: false,
-              hatUpgradeLevel: localSave.hatUpgradeLevel ?? 0,
-              swordUpgradeLevel: localSave.swordUpgradeLevel ?? 0,
-              adminMode: localSave.adminMode ?? false,
-            });
-          }
-        }
-        return { ok: true };
-      } catch (err) {
-        const msg = (err as Error).message;
-        if (msg === "invalid_credentials") {
-          return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
-        }
-        if (msg === "cloud_disabled") {
-          // fall through to local-only
-        } else {
-          return { ok: false, error: "ไม่สามารถเข้าสู่ระบบได้ ลองอีกครั้ง" };
+      // Load cloud save (if any) into the store so startGame can continue it.
+      const cloudSave = await loadProgressCloud(login.token);
+      if (cloudSave) {
+        writeSave(cloudSave);
+        set(profileState(cloudSave, trimmedPin));
+      } else {
+        // No cloud save yet — push the existing local save up if it matches
+        // this account (migration of the pre-cloud save), then reload it.
+        const localSave = readSave();
+        if (localSave && localSave.name.toLowerCase() === trimmedName.toLowerCase()) {
+          await saveProgressCloud(login.token, localSave);
+          set(profileState(localSave, trimmedPin));
         }
       }
+      return { ok: true };
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (msg === "invalid_credentials") {
+        return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
+      }
+      if (msg === "rate_limited") {
+        return { ok: false, error: "ล็อกอินผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่" };
+      }
+      // Network or server failure — fall through to the device-local copy.
     }
 
     const saved = readSave();
-    if (!saved) return { ok: false, error: "ยังไม่มีข้อมูลผู้เล่นนี้ในเครื่อง" };
-    if (saved.name.toLowerCase() !== trimmedName.toLowerCase()) return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
-    if (saved.pin !== trimmedPin) return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
-    set({
-      playerName: saved.name,
-      pin: saved.pin,
-      difficulty: saved.difficulty,
-      petsOwned: saved.petsOwned ?? [],
-      equippedPet: saved.equippedPet ?? null,
-      isGachaOpen: false,
-      isInventoryOpen: false,
-      itemsOwned: saved.itemsOwned ?? [],
-      equippedHat: saved.equippedHat ?? null,
-      equippedSword: saved.equippedSword ?? null,
-      equippedShoes: saved.equippedShoes ?? null,
-      isShopOpen: false,
-      hatUpgradeLevel: saved.hatUpgradeLevel ?? 0,
-      swordUpgradeLevel: saved.swordUpgradeLevel ?? 0,
-      adminMode: saved.adminMode ?? false,
-    });
+    const credential = readLocalCredential();
+    if (!saved || !credential) {
+      return { ok: false, error: "ออฟไลน์อยู่ และไม่มีข้อมูลผู้เล่นนี้ในเครื่อง" };
+    }
+    if (
+      credential.username.toLowerCase() !== trimmedName.toLowerCase() ||
+      credential.pin !== trimmedPin
+    ) {
+      return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
+    }
+    set(profileState(saved, trimmedPin));
     return { ok: true };
   },
 
@@ -709,7 +676,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!s.playerName) return;
     const data: SaveData = {
       name: s.playerName,
-      pin: s.pin,
       difficulty: s.difficulty,
       playerHP: s.playerHP,
       maxPlayerHP: s.maxPlayerHP,
@@ -733,7 +699,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     writeSave(data);
 
     // Sync to cloud (debounced — saveCheckpoint fires often)
-    if (isCloudEnabled() && s.sessionToken) {
+    if (s.sessionToken) {
       if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
       cloudSaveTimer = setTimeout(() => {
         cloudSaveTimer = null;
@@ -753,7 +719,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   clearSave: () => {
     eraseSave();
-    if (isCloudEnabled() && get().sessionToken) {
+    clearLocalCredential();
+    if (get().sessionToken) {
       if (cloudSaveTimer) {
         clearTimeout(cloudSaveTimer);
         cloudSaveTimer = null;
@@ -775,7 +742,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       date: new Date().toISOString().slice(0, 10),
     });
 
-    if (isCloudEnabled() && s.sessionToken) {
+    if (s.sessionToken) {
       submitScoreCloud(s.sessionToken, s.score, s.difficulty, s.enemiesDefeated).catch(() => {
         /* ignore — score still saved locally */
       });
@@ -783,19 +750,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   getLeaderboard: async () => {
-    if (isCloudEnabled()) {
-      try {
-        const rows = await getLeaderboardCloud(50);
-        return rows.map((r) => ({
-          name: r.username,
-          score: r.score,
-          difficulty: r.difficulty as Difficulty,
-          enemiesDefeated: r.enemies_defeated,
-          date: r.date,
-        }));
-      } catch {
-        /* fall back to local board */
-      }
+    try {
+      const rows = await getLeaderboardCloud(50);
+      return rows.map((r) => ({
+        name: r.username,
+        score: r.score,
+        difficulty: r.difficulty as Difficulty,
+        enemiesDefeated: r.enemies_defeated,
+        date: r.date,
+      }));
+    } catch {
+      /* offline or API down — fall back to the local board */
     }
     return readLeaderboard();
   },

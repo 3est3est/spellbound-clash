@@ -23,6 +23,14 @@ Why the project is built this way — read before changing anything, so we don't
 | D15 | Removed water from zones 1-3; kept the z4 lava pool (also `T.WATER` code) | User: "เอาน้ำแม่น้ำออก เหลือลาวา". Water code still renders differently per zone in TileRenderer. |
 | D16 | Corridors between zones are **1 tile wide** (kept gate row/col, closed the parallel lane) | User chose "เฉพาะคอร์ริดอร์ 1 ช่อง" over wider corridors. Gate renderer adapts to single-tile runs automatically. |
 
+## Backend
+
+| # | Decision | Reason |
+|---|----------|--------|
+| D17 | Cloud saves and the leaderboard run on Cloudflare D1 behind a Worker on the game's own domain. Supabase is removed entirely. | The dataset is tiny (four tables, kilobytes per player) and the game already deploys to Cloudflare. One dashboard and one deploy instead of two accounts, and no API key shipped to the browser. KV was rejected because it cannot order a leaderboard; Durable Objects were overkill for this volume. |
+| D18 | The PIN is hashed with HMAC-SHA256 keyed by a Worker secret, not bcrypt/PBKDF2. | Workers Free caps CPU at 10 ms per request and Cloudflare's own guidance puts authentication work at 10–20 ms, so a useful-cost KDF does not fit. A 4–8 digit PIN has only 10⁴–10⁸ candidates, so KDF cost buys little anyway — the login rate limit is what actually protects it. A database leak without the secret cannot be cracked. Accepted cost: rotating the secret invalidates every PIN. |
+| D19 | The PIN is never part of a Save, locally or in the cloud. It lives in a separate device-local credential record. | Every checkpoint used to upload the save blob, so the PIN was readable by anyone who could read a save. Separating identity from progress removes that. |
+
 ## Colors
 
 | Element | Color |

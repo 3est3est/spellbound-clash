@@ -1,8 +1,8 @@
-import { supabase, isCloudEnabled } from "./supabase";
 import type { SaveData } from "../types/game.types";
 
 const TOKEN_KEY = "spellbound_token";
 const PROFILE_KEY = "spellbound_profile";
+const LOCAL_CRED_KEY = "spellbound_local_cred";
 
 export interface CloudProfile {
   token: string;
@@ -39,29 +39,78 @@ export function clearStoredToken() {
 
 export function readStoredUsername(): string | null {
   try {
-    return localStorage.getItem(PROFILE_KEY)
-      ? (JSON.parse(localStorage.getItem(PROFILE_KEY)!) as { username: string }).username
-      : null;
+    const raw = localStorage.getItem(PROFILE_KEY);
+    return raw ? (JSON.parse(raw) as { username: string }).username : null;
   } catch {
     return null;
   }
 }
 
-// ---- RPC wrappers -----------------------------------------------------------
+// ---- Device-local credential (never uploaded) -------------------------------
 
-async function rpc<T>(
-  fn: (sb: NonNullable<typeof supabase>) => PromiseLike<{ data: T | null; error: unknown }>
-): Promise<T> {
-  if (!isCloudEnabled() || !supabase) {
-    throw new Error("cloud_disabled");
-  }
-  const { data, error } = await fn(supabase);
-  if (error) {
-    const msg = (error as { message?: string }).message ?? "unknown_error";
-    throw new Error(msg.toLowerCase().replace(/^rpc exception: /, ""));
-  }
-  return data as T;
+export interface LocalCredential {
+  username: string;
+  pin: string;
 }
+
+export function storeLocalCredential(credential: LocalCredential) {
+  try {
+    localStorage.setItem(LOCAL_CRED_KEY, JSON.stringify(credential));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readLocalCredential(): LocalCredential | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_CRED_KEY);
+    return raw ? (JSON.parse(raw) as LocalCredential) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocalCredential() {
+  try {
+    localStorage.removeItem(LOCAL_CRED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+// ---- HTTP transport ---------------------------------------------------------
+
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    let code = "server_error";
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body.error === "string") code = body.error;
+    } catch {
+      /* keep generic code */
+    }
+    throw new Error(code);
+  }
+  return (await res.json()) as T;
+}
+
+function jsonRequest(method: string, payload: unknown, token?: string): RequestInit {
+  return {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  };
+}
+
+function authedGet(token: string): RequestInit {
+  return { headers: { authorization: `Bearer ${token}` } };
+}
+
+// ---- Endpoints --------------------------------------------------------------
 
 export interface RegisterResult {
   player_id: string;
@@ -69,7 +118,7 @@ export interface RegisterResult {
 }
 
 export function registerCloud(username: string, pin: string): Promise<RegisterResult> {
-  return rpc((sb) => sb.rpc("register_player", { p_username: username, p_pin: pin }));
+  return api<RegisterResult>("/api/register", jsonRequest("POST", { username, pin }));
 }
 
 export interface LoginResult {
@@ -79,20 +128,19 @@ export interface LoginResult {
 }
 
 export function loginCloud(username: string, pin: string): Promise<LoginResult> {
-  return rpc((sb) => sb.rpc("login_player", { p_username: username, p_pin: pin }));
+  return api<LoginResult>("/api/login", jsonRequest("POST", { username, pin }));
 }
 
-export function saveProgressCloud(token: string, data: SaveData): Promise<boolean> {
-  return rpc((sb) => sb.rpc("save_progress", { p_token: token, p_data: data }));
+export async function saveProgressCloud(token: string, data: SaveData): Promise<boolean> {
+  await api<{ ok: boolean }>("/api/progress", jsonRequest("PUT", { save: data }, token));
+  return true;
 }
 
-export function loadProgressCloud(token: string): Promise<SaveData | null> {
-  return rpc(async (sb) => {
-    const { data, error } = await sb.rpc("load_progress", { p_token: token });
-    if (error) return { data: null, error };
-    const obj = (data ?? {}) as SaveData;
-    return { data: Object.keys(obj).length ? obj : null, error: null };
-  });
+export async function loadProgressCloud(token: string): Promise<SaveData | null> {
+  const body = await api<{ save: SaveData | null }>("/api/progress", authedGet(token));
+  const save = body.save;
+  if (!save || Object.keys(save).length === 0) return null;
+  return save;
 }
 
 export interface ScoreResult {
@@ -106,13 +154,9 @@ export function submitScoreCloud(
   difficulty: string,
   enemiesDefeated: number
 ): Promise<ScoreResult> {
-  return rpc((sb) =>
-    sb.rpc("submit_score", {
-      p_token: token,
-      p_score: score,
-      p_difficulty: difficulty,
-      p_enemies_defeated: enemiesDefeated,
-    })
+  return api<ScoreResult>(
+    "/api/score",
+    jsonRequest("POST", { score, difficulty, enemiesDefeated }, token)
   );
 }
 
@@ -125,6 +169,7 @@ export interface LeaderboardRow {
   date: string;
 }
 
-export function getLeaderboardCloud(limit = 50): Promise<LeaderboardRow[]> {
-  return rpc((sb) => sb.rpc("get_leaderboard", { p_limit: limit }));
+export async function getLeaderboardCloud(limit = 50): Promise<LeaderboardRow[]> {
+  const body = await api<{ rows: LeaderboardRow[] }>(`/api/leaderboard?limit=${limit}`);
+  return body.rows;
 }

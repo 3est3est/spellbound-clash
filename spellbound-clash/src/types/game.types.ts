@@ -84,7 +84,6 @@ export type BattleResult = "CORRECT" | "WRONG" | "TIMEOUT";
 
 export interface SaveData {
   name: string;
-  pin: string;
   difficulty: Difficulty;
   playerHP: number;
   maxPlayerHP: number;

@@ -6,6 +6,7 @@ Guide for any AI agent working in this repo. Read this first, then the docs unde
 
 - React 19 + Vite 8 + TypeScript, Zustand, TailwindCSS 4
 - Game rendered with **raw HTML5 Canvas 2D** (no game engine, no Three.js — do not re-add)
+- Backend: **Cloudflare Worker + D1** (`worker/`, `migrations/`). No Supabase.
 - Types/interfaces in `src/types/game.types.ts`, store in `src/store/useGameStore.ts`
 
 ## Commands
@@ -13,12 +14,14 @@ Guide for any AI agent working in this repo. Read this first, then the docs unde
 | Task | Command |
 |------|---------|
 | Dev server | `bun dev` or `npm run dev` (port 5173) |
-| Type-check | `npx tsc --noEmit -p tsconfig.app.json` |
+| Type-check | `npx tsc --noEmit -p tsconfig.app.json` / `-p tsconfig.worker.json` |
 | Build (tsc + vite) | `npm run build` |
 | Lint | `npm run lint` (oxlint) |
+| Test | `npm run test:run` (Worker API tests via vitest) |
+| Apply D1 schema locally | `npm run db:migrate` |
 | Preview build | `npm run preview` |
 
-**Verification order before shipping any change:** run type-check → build → lint. Existing oxlint warnings (erasing-op at `CharRenderer.ts:101`, `TileRenderer.ts:355`; exhaustive-deps at `GameCanvas.tsx:503`) are pre-existing — don't add new ones.
+**Verification order before shipping any change:** run type-check → build → lint → test. Existing oxlint warnings (erasing-op at `CharRenderer.ts:101`, `TileRenderer.ts:355`; exhaustive-deps at `GameCanvas.tsx:503`) are pre-existing — don't add new ones.
 
 ## Key files
 
@@ -35,6 +38,12 @@ Guide for any AI agent working in this repo. Read this first, then the docs unde
 | `src/components/render/GameCanvas.tsx` | Main loop, camera, battle stage, input |
 | `src/components/ui/BattleOverlay.tsx` | Question/timer/HP overlay during battle |
 | `src/game/assets/tileAssets.ts` | Decoration image slots (arrays are empty; fallback procedural) |
+| `worker/index.ts` | `/api/*` routes (register, login, progress, score, leaderboard) |
+| `worker/accounts.ts` | Player register/login, session lookup, login rate limit |
+| `worker/leaderboard.ts` | Score submission + ranking |
+| `worker/http.ts` | JSON/error helpers, PIN hashing, bearer parsing |
+| `migrations/0001_init.sql` | D1 schema (players, sessions, saves, leaderboard) |
+| `src/lib/cloud.ts` | Client HTTP transport for the worker API |
 
 ## Ground rules
 

@@ -9,17 +9,22 @@
     "lint": "oxlint",
     "preview": "npm run build && wrangler dev",
     "test": "vitest",
-    "deploy": "npm run build && wrangler deploy"
+    "test:run": "vitest run",
+    "db:migrate": "wrangler d1 migrations apply spellbound-clash --local",
+    "db:migrate:remote": "wrangler d1 migrations apply spellbound-clash --remote",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "bun check"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.112.3",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.52.1",
+    "@cloudflare/vitest-plugin": "^1.10.2",
     "@tailwindcss/vite": "^4.3.2",
+    "@types/bun": "latest",
     "@types/node": "^24.13.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",

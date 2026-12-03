@@ -3,9 +3,7 @@
   "name": "spellbound-clash",
   "main": "worker/index.ts",
   "compatibility_date": "2026-08-17",
-  "observability": {
-    "enabled": true
-  },
+  "observability": { "enabled": true },
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
@@ -14,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "spellbound-clash",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "6438bfdf-2a6c-4494-9821-c4ec38dade3d",
       "migrations_dir": "migrations"
     }
   ]

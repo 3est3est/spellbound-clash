@@ -5,8 +5,8 @@ import PixelHeart from './PixelHeart';
 
 export default function BattleOverlay() {
   const {
-    playerHP, maxPlayerHP,
     enemyHP, maxEnemyHP,
+    playerHP, maxPlayerHP,
     currentEnemy, currentQuestion,
     questionIndex, difficulty, 
     isPaused, battleResult,
@@ -61,7 +61,7 @@ export default function BattleOverlay() {
     },
     [battleResult, answerQuestion]
   );
-
+  
   const timerPct = (timeLeft / config.timerSeconds) * 100;
   const timerClass =
     timeLeft <= 3 ? 'rpg-bar-fill-timer-danger' :

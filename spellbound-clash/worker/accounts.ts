@@ -8,15 +8,18 @@ export interface PlayerRow {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
+const MAX_FAILS = 5;
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-export function validUsername(username: string): boolean {
+function validUsername(username: string): boolean {
   return username.length >= 1 && username.length <= 20;
 }
 
-export function validPin(pin: string): boolean {
+function validPin(pin: string): boolean {
   return pin.length >= 4 && pin.length <= 8;
 }
 
@@ -36,15 +39,19 @@ export async function registerPlayer(
   const id = crypto.randomUUID();
   const pinHash = await hashPin(env.PIN_PEPPER, id, pin);
 
-  await env.DB.prepare("insert into players (id, username, pin_hash, created_at) values (?, ?, ?, ?)")
-    .bind(id, username, pinHash, Date.now())
-    .run();
+  try {
+    await env.DB.prepare("insert into players (id, username, pin_hash, created_at) values (?, ?, ?, ?)")
+      .bind(id, username, pinHash, Date.now())
+      .run();
+  } catch (error) {
+    if (String((error as Error).message).toUpperCase().includes("UNIQUE")) {
+      return { ok: false, error: "username_taken" };
+    }
+    throw error;
+  }
 
   return { ok: true, value: { player_id: id, username } };
 }
-
-const MAX_FAILS = 5;
-const FAIL_WINDOW_MS = 15 * 60 * 1000;
 
 async function isThrottled(env: Env, username: string): Promise<boolean> {
   const row = await env.DB.prepare("select fails, window_start from login_attempts where username = ?")

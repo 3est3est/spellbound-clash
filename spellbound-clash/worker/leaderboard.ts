@@ -1,8 +1,8 @@
-export const DIFFICULTIES = ["EASY", "MEDIUM", "HARDCORE"] as const;
+import type { Difficulty } from "../src/types/game.types";
 
-export type Difficulty = (typeof DIFFICULTIES)[number];
+const DIFFICULTIES: readonly Difficulty[] = ["EASY", "MEDIUM", "HARDCORE"];
 
-export const MAX_SCORE = 1_000_000;
+const MAX_SCORE = 1_000_000;
 
 export function isDifficulty(value: unknown): value is Difficulty {
   return typeof value === "string" && (DIFFICULTIES as readonly string[]).includes(value);
@@ -19,14 +19,13 @@ export interface ScoreResult {
 
 export async function submitScore(
   env: Env,
-  playerId: string,
-  username: string,
+  player: { id: string; username: string },
   score: number,
   difficulty: Difficulty,
   enemiesDefeated: number
 ): Promise<ScoreResult> {
   const previous = await env.DB.prepare("select score from leaderboard where player_id = ? and difficulty = ?")
-    .bind(playerId, difficulty)
+    .bind(player.id, difficulty)
     .first<{ score: number }>();
 
   const bestScore = Math.max(previous?.score ?? 0, score);
@@ -40,7 +39,7 @@ export async function submitScore(
       "date = case when excluded.score > leaderboard.score then excluded.date else leaderboard.date end, " +
       "score = max(leaderboard.score, excluded.score)"
   )
-    .bind(playerId, username, score, difficulty, enemiesDefeated, date)
+    .bind(player.id, player.username, score, difficulty, enemiesDefeated, date)
     .run();
 
   return { is_new: previous === null, best_score: bestScore };
@@ -50,7 +49,7 @@ export interface LeaderboardRow {
   rank: number;
   username: string;
   score: number;
-  difficulty: string;
+  difficulty: Difficulty;
   enemies_defeated: number;
   date: string;
 }

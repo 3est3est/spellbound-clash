@@ -1,4 +1,4 @@
-import type { SaveData } from "../types/game.types";
+import type { Difficulty, SaveData } from "../types/game.types";
 
 const TOKEN_KEY = "spellbound_token";
 const PROFILE_KEY = "spellbound_profile";
@@ -10,23 +10,35 @@ export interface CloudProfile {
   username: string;
 }
 
-export function readStoredToken(): CloudProfile | null {
+export interface LocalCredential {
+  username: string;
+  pin: string;
+}
+
+function readJson<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(TOKEN_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as CloudProfile;
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
 
-export function storeToken(profile: CloudProfile) {
+function writeJson(key: string, value: unknown) {
   try {
-    localStorage.setItem(TOKEN_KEY, JSON.stringify(profile));
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ username: profile.username }));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* ignore */
+    /* storage unavailable or full */
   }
+}
+
+export function readStoredToken(): CloudProfile | null {
+  return readJson<CloudProfile>(TOKEN_KEY);
+}
+
+export function storeToken(profile: CloudProfile) {
+  writeJson(TOKEN_KEY, profile);
+  writeJson(PROFILE_KEY, { username: profile.username });
 }
 
 export function clearStoredToken() {
@@ -38,36 +50,15 @@ export function clearStoredToken() {
 }
 
 export function readStoredUsername(): string | null {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    return raw ? (JSON.parse(raw) as { username: string }).username : null;
-  } catch {
-    return null;
-  }
-}
-
-// ---- Device-local credential (never uploaded) -------------------------------
-
-export interface LocalCredential {
-  username: string;
-  pin: string;
+  return readJson<{ username: string }>(PROFILE_KEY)?.username ?? null;
 }
 
 export function storeLocalCredential(credential: LocalCredential) {
-  try {
-    localStorage.setItem(LOCAL_CRED_KEY, JSON.stringify(credential));
-  } catch {
-    /* ignore */
-  }
+  writeJson(LOCAL_CRED_KEY, credential);
 }
 
 export function readLocalCredential(): LocalCredential | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_CRED_KEY);
-    return raw ? (JSON.parse(raw) as LocalCredential) : null;
-  } catch {
-    return null;
-  }
+  return readJson<LocalCredential>(LOCAL_CRED_KEY);
 }
 
 export function clearLocalCredential() {
@@ -78,8 +69,6 @@ export function clearLocalCredential() {
   }
 }
 
-// ---- HTTP transport ---------------------------------------------------------
-
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -88,14 +77,14 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       const body = (await res.json()) as { error?: unknown };
       if (typeof body.error === "string") code = body.error;
     } catch {
-      /* keep generic code */
+      /* response had no JSON body */
     }
     throw new Error(code);
   }
   return (await res.json()) as T;
 }
 
-function jsonRequest(method: string, payload: unknown, token?: string): RequestInit {
+function send(method: string, payload: unknown, token?: string): RequestInit {
   return {
     method,
     headers: {
@@ -106,11 +95,9 @@ function jsonRequest(method: string, payload: unknown, token?: string): RequestI
   };
 }
 
-function authedGet(token: string): RequestInit {
-  return { headers: { authorization: `Bearer ${token}` } };
+function authed(method: string, token: string): RequestInit {
+  return { method, headers: { authorization: `Bearer ${token}` } };
 }
-
-// ---- Endpoints --------------------------------------------------------------
 
 export interface RegisterResult {
   player_id: string;
@@ -118,7 +105,7 @@ export interface RegisterResult {
 }
 
 export function registerCloud(username: string, pin: string): Promise<RegisterResult> {
-  return api<RegisterResult>("/api/register", jsonRequest("POST", { username, pin }));
+  return api<RegisterResult>("/api/register", send("POST", { username, pin }));
 }
 
 export interface LoginResult {
@@ -128,19 +115,22 @@ export interface LoginResult {
 }
 
 export function loginCloud(username: string, pin: string): Promise<LoginResult> {
-  return api<LoginResult>("/api/login", jsonRequest("POST", { username, pin }));
+  return api<LoginResult>("/api/login", send("POST", { username, pin }));
 }
 
 export async function saveProgressCloud(token: string, data: SaveData): Promise<boolean> {
-  await api<{ ok: boolean }>("/api/progress", jsonRequest("PUT", { save: data }, token));
-  return true;
+  const result = await api<{ ok: boolean }>("/api/progress", send("PUT", { save: data }, token));
+  return result.ok;
 }
 
 export async function loadProgressCloud(token: string): Promise<SaveData | null> {
-  const body = await api<{ save: SaveData | null }>("/api/progress", authedGet(token));
-  const save = body.save;
-  if (!save || Object.keys(save).length === 0) return null;
-  return save;
+  const body = await api<{ save: SaveData | null }>("/api/progress", authed("GET", token));
+  return body.save;
+}
+
+export async function clearProgressCloud(token: string): Promise<boolean> {
+  const result = await api<{ ok: boolean }>("/api/progress", authed("DELETE", token));
+  return result.ok;
 }
 
 export interface ScoreResult {
@@ -151,20 +141,17 @@ export interface ScoreResult {
 export function submitScoreCloud(
   token: string,
   score: number,
-  difficulty: string,
+  difficulty: Difficulty,
   enemiesDefeated: number
 ): Promise<ScoreResult> {
-  return api<ScoreResult>(
-    "/api/score",
-    jsonRequest("POST", { score, difficulty, enemiesDefeated }, token)
-  );
+  return api<ScoreResult>("/api/score", send("POST", { score, difficulty, enemiesDefeated }, token));
 }
 
 export interface LeaderboardRow {
   rank: number;
   username: string;
   score: number;
-  difficulty: string;
+  difficulty: Difficulty;
   enemies_defeated: number;
   date: string;
 }

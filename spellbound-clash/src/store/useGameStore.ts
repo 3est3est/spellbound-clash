@@ -17,6 +17,7 @@ import {
   loginCloud,
   saveProgressCloud,
   loadProgressCloud,
+  clearProgressCloud,
   submitScoreCloud,
   getLeaderboardCloud,
   readStoredToken,
@@ -24,7 +25,6 @@ import {
   readStoredUsername,
   storeLocalCredential,
   readLocalCredential,
-  clearLocalCredential,
 } from "../lib/cloud";
 
 const SAVE_KEY = "spellbound_save";
@@ -630,14 +630,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       storeLocalCredential({ username: login.username, pin: trimmedPin });
       set({ playerName: login.username, pin: trimmedPin, sessionToken: login.token });
 
-      // Load cloud save (if any) into the store so startGame can continue it.
       const cloudSave = await loadProgressCloud(login.token);
       if (cloudSave) {
         writeSave(cloudSave);
         set(profileState(cloudSave, trimmedPin));
       } else {
-        // No cloud save yet — push the existing local save up if it matches
-        // this account (migration of the pre-cloud save), then reload it.
         const localSave = readSave();
         if (localSave && localSave.name.toLowerCase() === trimmedName.toLowerCase()) {
           await saveProgressCloud(login.token, localSave);
@@ -653,12 +650,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (msg === "rate_limited") {
         return { ok: false, error: "ล็อกอินผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่" };
       }
-      // Network or server failure — fall through to the device-local copy.
     }
 
-    const saved = readSave();
     const credential = readLocalCredential();
-    if (!saved || !credential) {
+    if (!credential) {
       return { ok: false, error: "ออฟไลน์อยู่ และไม่มีข้อมูลผู้เล่นนี้ในเครื่อง" };
     }
     if (
@@ -667,7 +662,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     ) {
       return { ok: false, error: "ชื่อหรือ PIN ไม่ถูกต้อง" };
     }
-    set(profileState(saved, trimmedPin));
+
+    const saved = readSave();
+    const ownSave =
+      saved && saved.name.toLowerCase() === credential.username.toLowerCase() ? saved : null;
+
+    if (ownSave) {
+      set(profileState(ownSave, trimmedPin));
+    } else {
+      set({ playerName: credential.username, pin: trimmedPin });
+    }
     return { ok: true };
   },
 
@@ -719,14 +723,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   clearSave: () => {
     eraseSave();
-    clearLocalCredential();
     if (get().sessionToken) {
       if (cloudSaveTimer) {
         clearTimeout(cloudSaveTimer);
         cloudSaveTimer = null;
       }
-      saveProgressCloud(get().sessionToken!, {} as SaveData).catch(() => {
-        /* ignore */
+      clearProgressCloud(get().sessionToken!).catch(() => {
+        /* offline — local copy is already gone */
       });
     }
   },

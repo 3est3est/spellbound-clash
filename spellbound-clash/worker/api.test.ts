@@ -128,6 +128,48 @@ describe("accounts", () => {
     expect(await read.json()).toEqual({ save });
   });
 
+  it("drops a pin that arrives inside a save", async () => {
+    await unregister("nara", "1234");
+    const { token } = await signIn("nara", "1234");
+
+    await api("/api/progress", {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...bearer(token) },
+      body: JSON.stringify({ save: { name: "nara", pin: "1234", coins: 5 } }),
+    });
+
+    const read = await api("/api/progress", { headers: bearer(token) });
+    expect(await read.json()).toEqual({ save: { name: "nara", coins: 5 } });
+  });
+
+  it("clears a cloud save on request", async () => {
+    await unregister("nara", "1234");
+    const { token } = await signIn("nara", "1234");
+
+    await api("/api/progress", {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...bearer(token) },
+      body: JSON.stringify({ save: { name: "nara", coins: 5 } }),
+    });
+
+    const cleared = await api("/api/progress", { method: "DELETE", headers: bearer(token) });
+    expect(cleared.status).toBe(200);
+
+    const read = await api("/api/progress", { headers: bearer(token) });
+    expect(await read.json()).toEqual({ save: null });
+  });
+
+  it("rejects a score that is not a non-negative integer", async () => {
+    await unregister("nara", "1234");
+    const { token } = await signIn("nara", "1234");
+
+    for (const score of [-1, 1.5, "ten", 1_000_001, null]) {
+      const res = await apiPost("/api/score", { score, difficulty: "EASY", enemiesDefeated: 1 }, token);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_score" });
+    }
+  });
+
   it("rejects an unknown difficulty and ranks accepted scores best first", async () => {
     await unregister("nara", "1234");
     const nara = await signIn("nara", "1234");

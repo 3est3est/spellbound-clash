@@ -18,7 +18,7 @@ export function json(body: unknown, status = 200): Response {
   });
 }
 
-export function fail(code: keyof typeof STATUS | string): Response {
+export function fail(code: string): Response {
   return json({ error: code }, STATUS[code] ?? 400);
 }
 
@@ -31,7 +31,7 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   }
 }
 
-export function str(value: unknown): string {
+export function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
@@ -41,27 +41,33 @@ export function bearerToken(request: Request): string | null {
   return match ? match[1].trim() : null;
 }
 
+export function withoutPin(save: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...save };
+  delete copy.pin;
+  return copy;
+}
+
 export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 
-const HMAC_KEY = "spellbound-pin";
+const HMAC_CONTEXT = "spellbound-pin";
 
-async function hmacKey(pepper: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
+export async function hashPin(pepper: string, playerId: string, pin: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(pepper),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
   );
-}
-
-export async function hashPin(pepper: string, playerId: string, pin: string): Promise<string> {
-  const key = await hmacKey(pepper);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${HMAC_KEY}:${playerId}:${pin}`));
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(`${HMAC_CONTEXT}:${playerId}:${pin}`)
+  );
   return toBase64(new Uint8Array(signature));
 }
 

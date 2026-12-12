@@ -2,7 +2,9 @@
 
 Why the project is built this way — read before changing anything, so we don't re-litigate settled decisions.
 
-## Art generation
+## Art generation (pipeline retired)
+
+> The generation pipeline was retired on 2026-12-13: the AI key, `scripts/gen-*`, the image-processing scripts and the art docs were deleted. Everything under `public/assets/gen/` is now static art. The decisions below are kept as history — they explain why the art looks the way it does, and how it was produced if it ever needs to be reproduced. Script names mentioned below no longer exist in the repo.
 
 | # | Decision | Reason |
 |---|----------|--------|
@@ -48,11 +50,11 @@ Why the project is built this way — read before changing anything, so we don't
 
 - Raw canvas 2D renderer (TILE=16, SCALE=3 → 48px tiles). No engine. Three.js removed — do not re-add.
 - Sprite system: single images per config ``SheetConfig`` (map `url`, `battleUrl`, `castUrl` + variants). `SpriteSheet.ts` auto-registers variants; `SpriteAnimator.ts` maps actions → sheet/frame; `CharRenderer.ts` draws with nearest-neighbor and falls back to procedural shapes if an image isn't ready.
-- Old craftpix/mana-seed asset packs were deleted (`git rm`); `tileAssets.ts` arrays are empty and TileRenderer/BattleRenderer use procedural fallbacks. Regenerate decoration later from the same pipeline if needed.
+- Old craftpix/mana-seed asset packs were deleted (`git rm`); zone decoration now comes from the committed PNGs wired in `tileAssets.ts`, and TileRenderer/BattleRenderer still fall back to procedural shapes when an image is missing.
 - Battle flow: answer question → `battleResult` → lunge toward opponent + glyph projectile (via `spellRef.t`, ~1s). Idle bobbing added via `sin(now/…)`; hit shake added on WRONG/TIMEOUT.
 
 ## Workflow rules
 
-- Agent has no vision → every generation must be previewed by the user (`build-preview.mjs`) and OK'd before use.
-- Always run `tsc → vite build → oxlint` before finishing.
+- Always run `bun check → bun run build → bun run lint → bun run test:run` before finishing.
 - Existing oxlint warnings are pre-existing; don't add new ones.
+- Use bun only; the repo has no `package-lock.json`.

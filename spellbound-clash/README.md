@@ -7,8 +7,8 @@ Educational RPG — English vocabulary learning game inspired by Pokémon.
 ## 🚀 Quick Start
 
 ```bash
-cd spellbound-clash
-bun dev       # หรือ npm run dev
+bun install
+bun dev
 ```
 Opens at `http://localhost:5173`
 
@@ -46,15 +46,9 @@ Opens at `http://localhost:5173`
 
 ---
 
-## 🎨 Asset / sprite system (AI-generated)
+## 🎨 Asset / sprite system
 
-Sprites are generated locally (QwenCloud, free) and processed with Node scripts. See:
-
-- `docs/art-direction-brief.md` — visual direction, palettes, sizes
-- `docs/ASSET_PIPELINE.md` — how to generate/process sprites (4-step pipeline)
-- `docs/DECISIONS.md` — why decisions were made
-- `assets/asset-manifest.json` — inventory & status of every generated asset
-- `AGENTS.md` — guide for AI agents working in this repo
+All art is **static**: the PNGs under `public/assets/gen/` are committed and wired up in `src/game/sprites/` and `src/game/assets/tileAssets.ts`. There is no generation pipeline, AI key or image-processing script in this repo.
 
 Current cast:
 - **Player** (cute witch): `player.png` (32 map) + `player-battle.png` (512 battle) + `player-cast` (casting pose, purple magic)
@@ -81,15 +75,15 @@ Current cast:
 
 ## 🗂️ Assets Structure (public/assets — DO NOT MODIFY)
 
-All game art is AI-generated locally (QwenCloud) and lives under `public/assets/gen/`:
+All game art lives under `public/assets/gen/`:
 
 ```
 public/assets/gen/
 ├── zones/     # Zone 1-4 decoration (32px) + floor/path/water tiles (48px) + barriers
 ├── player/    # Witch: 32px map + 512 battle/cast/hurt
-├── enemy/     # Goblin: 32px map + 512 battle/cast/hurt
+├── enemy/     # Enemies: 32px map + 512 battle/cast/hurt
 ├── effects/   # Spell glyphs (512, transparent)
-└── _raw/      # AI source textures per folder (zones/player/enemy) — keep as reference, never wire to configs
+└── ui/        # UI art
 ```
 
 External sprite packs (craftpix / mana-seed) were removed — do not re-add them.
@@ -98,5 +92,6 @@ External sprite packs (craftpix / mana-seed) were removed — do not re-add them
 
 ## 📋 See Also
 
-- [requirement.md](../requirement.md) — Full technical specification
-- [requirement-humanLang.md](../requirement-humanLang.md) — Human-readable design doc (Thai)
+- `AGENTS.md` — guide for AI agents working in this repo
+- `docs/DECISIONS.md` — why the game is built this way (art, backend, architecture)
+- `GLOSSARY.md` — project terminology

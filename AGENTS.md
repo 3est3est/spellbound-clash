@@ -6,7 +6,7 @@ Guide for any AI agent working in this repo. Read this first, then `docs/DECISIO
 
 - **Package manager: bun 1.4.5** — `bun.lock` is the only lockfile. Use `bun` / `bunx`; do not run `npm`, `npx`, `pnpm` or `yarn`.
 - React 19.2.7 · Vite 8.1.5 · TypeScript 6.0.3 · Zustand 5.0.14 · TailwindCSS 4.3.3
-- Game rendered with **raw HTML5 Canvas 2D** (no game engine, no Three.js — do not re-add)
+- Game rendered with **raw HTML5 Canvas 2D** (no game engine)
 - Backend: **Cloudflare Worker + D1** (`worker/`, `migrations/`), deployed with Wrangler 4.123.0 + `@cloudflare/vite-plugin` 1.52.1. No Supabase.
 - Tooling: vitest 4.1.10, oxlint 1.74.0
 - Types/interfaces in `src/types/game.types.ts`, store in `src/store/useGameStore.ts`
@@ -55,7 +55,7 @@ Pre-existing oxlint warnings — don't add new ones: erasing-op in `src/game/ren
 ## Ground rules
 
 - Follow existing code style; do not add comments unless asked.
-- Do not modify `dist/`, do not add Three.js.
+- Do not modify `dist/`.
 - Art is **static**: `public/assets/gen/**` are committed PNGs referenced by `heroSprites.ts`, `enemySprites.ts`, `tileAssets.ts` and `EffectRenderer.ts`. Never regenerate, move or delete them. There is no asset-generation tooling or AI key in this repo.
 - Sprites are **single images** per config; `walkFrames` default is 1. Never assume a multi-frame sheet.
 - D1 schema changes go into a new numbered file under `migrations/`; never edit a migration that has already been applied.

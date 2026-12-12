@@ -42,8 +42,6 @@ Opens at `http://localhost:5173`
 | Styling | TailwindCSS |
 | Assets | Pixel Art PNGs from `public/assets/` |
 
-> ⚠️ Three.js has been **removed**. Do not re-add it.
-
 ---
 
 ## 🎨 Asset / sprite system

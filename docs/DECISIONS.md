@@ -48,7 +48,7 @@ Why the project is built this way — read before changing anything, so we don't
 
 ## Architecture
 
-- Raw canvas 2D renderer (TILE=16, SCALE=3 → 48px tiles). No engine. Three.js removed — do not re-add.
+- Raw canvas 2D renderer (TILE=16, SCALE=3 → 48px tiles). No engine.
 - Sprite system: single images per config ``SheetConfig`` (map `url`, `battleUrl`, `castUrl` + variants). `SpriteSheet.ts` auto-registers variants; `SpriteAnimator.ts` maps actions → sheet/frame; `CharRenderer.ts` draws with nearest-neighbor and falls back to procedural shapes if an image isn't ready.
 - Old craftpix/mana-seed asset packs were deleted (`git rm`); zone decoration now comes from the committed PNGs wired in `tileAssets.ts`, and TileRenderer/BattleRenderer still fall back to procedural shapes when an image is missing.
 - Battle flow: answer question → `battleResult` → lunge toward opponent + glyph projectile (via `spellRef.t`, ~1s). Idle bobbing added via `sin(now/…)`; hit shake added on WRONG/TIMEOUT.
